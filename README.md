@@ -80,3 +80,7 @@ CRC-16/CCITT-FALSE, `ETX`: 15 bytes plus the payload.
 
 Derive from `SerialDriver`, register it with `Configurable::Register` as the existing
 drivers do, and add its source file to the right branch in `CMakeLists.txt`.
+
+## License
+
+MIT; see `LICENSE`.
