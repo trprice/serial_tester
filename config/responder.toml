@@ -1,0 +1,20 @@
+# Instance that waits for a message and replies immediately.
+
+[serial]
+port = "/dev/ttyUSB0"    # Windows: "COM3" (or 3). Linux: "/dev/ttyUSB0"
+baud = 115200
+data_bits = 8
+parity = "none"
+stop_bits = 1
+rts_toggle = false
+low_latency = true
+
+[test]
+main_instance = false
+reply_delay_ms = 0       # raise if the main end misses the start of replies
+# response = "..."       # default: 256 bytes starting "RS485-PONG|"
+
+[logging]
+level = "info"
+outputs = ["console"]
+file = "serial_tester.log"

@@ -1,0 +1,38 @@
+# The families of checks that find bugs, minus those that are mostly noise
+# or style: bugprone-unchecked-optional-access, for example, cannot see a
+# guard made earlier. Add a reason here when you turn off another.
+#
+# On changed lines: the cpp-verify skill, which sets its own header filter.
+# On one file: clang-tidy -p build-linux src/main.cpp
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-unchecked-optional-access,
+  performance-*,
+  -performance-enum-size,
+  concurrency-*,
+  -concurrency-mt-unsafe,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-*,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-macro-usage,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-special-member-functions,
+  modernize-use-override,
+  misc-*,
+  -misc-const-correctness,
+  -misc-include-cleaner,
+  -misc-use-anonymous-namespace,
+  -misc-no-recursion,
+  -misc-non-private-member-variables-in-classes
+# The project's own headers, not the system's or its dependencies'.
+HeaderFilterRegex: '.*/serial_tester/(include|src|app|tests)/.*'
+FormatStyle: file

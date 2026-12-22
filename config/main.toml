@@ -1,0 +1,22 @@
+# Instance that sends messages and reports the timings.
+
+[serial]
+port = "COM3"            # Windows: "COM3" (or 3). Linux: "/dev/ttyUSB0"
+baud = 115200            # both ends must match, as must the next three
+data_bits = 8
+parity = "none"          # none | even | odd
+stop_bits = 1
+rts_toggle = false       # true only if the adapter needs RTS as transmit enable
+low_latency = true       # Linux only
+
+[test]
+main_instance = true
+iterations = 100
+reply_timeout_ms = 2000
+interval_ms = 50
+# message = "..."        # default: 256 bytes starting "RS485-PING|"
+
+[logging]
+level = "info"           # debug | info | warn | error
+outputs = ["console"]    # any of "console", "file"
+file = "serial_tester.log"
