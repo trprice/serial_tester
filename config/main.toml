@@ -1,7 +1,7 @@
 # Instance that sends messages and reports the timings.
 
 [serial]
-port = "COM3"            # Windows: "COM3" (or 3). Linux: "/dev/ttyUSB0"
+port = "COM8"            # Windows: "COM8" (or 8). Linux: "/dev/ttyUSB0"
 baud = 115200            # both ends must match, as must the next three
 data_bits = 8
 parity = "none"          # none | even | odd
