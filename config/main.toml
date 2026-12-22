@@ -8,6 +8,7 @@ parity = "none"          # none | even | odd
 stop_bits = 1
 rts_toggle = false       # true only if the adapter needs RTS as transmit enable
 low_latency = true       # Linux only
+event_char = true        # FTDI: pass received data on at each ETX, not after the latency timer
 
 [test]
 main_instance = true

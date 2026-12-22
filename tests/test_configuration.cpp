@@ -39,6 +39,7 @@ void TestDefaults() {
     CHECK(config.stop_bits == 1);
     CHECK(!config.rts_toggle);
     CHECK(config.low_latency);
+    CHECK(config.event_char);
     CHECK(!config.main_instance);
     CHECK(config.message.size() == 256);
     CHECK(config.response.size() == 256);
@@ -49,6 +50,7 @@ void TestEveryKey() {
     const Configuration config = Load(kSerial +
                                       "baud = 9600\ndata_bits = 7\nparity = \"even\"\n"
                                       "stop_bits = 2\nrts_toggle = true\nlow_latency = false\n"
+                                      "event_char = false\n"
                                       "[test]\nmain_instance = true\nmessage = \"ping\"\n"
                                       "response = \"pong\"\niterations = 7\n"
                                       "reply_timeout_ms = 8\ninterval_ms = 9\n"
@@ -61,6 +63,7 @@ void TestEveryKey() {
     CHECK(config.stop_bits == 2);
     CHECK(config.rts_toggle);
     CHECK(!config.low_latency);
+    CHECK(!config.event_char);
     CHECK(config.main_instance);
     CHECK(config.message == "ping");
     CHECK(config.response == "pong");
@@ -94,6 +97,7 @@ void TestRejections() {
     CHECK(!Rejects(kSerial + "baud = 12000000\n"));
     CHECK(Rejects(kSerial + "baud = 12000001\n"));
     CHECK(Rejects(kSerial + "bauds = 9600\n"));
+    CHECK(Rejects(kSerial + "event_char = 3\n"));
     CHECK(Rejects(kSerial + "[tset]\n"));
     CHECK(Rejects("test = 1\n" + kSerial));
     const std::string message = kSerial + "[test]\nmessage = \"";
@@ -122,6 +126,8 @@ void TestShippedFiles() {
     CHECK(sh_u11.port.rfind("/dev/serial/by-id/", 0) == 0);
     CHECK(!sh_u11.rts_toggle);
     CHECK(sh_u11.low_latency);
+    CHECK(sh_u11.event_char);
+    CHECK(main_end.event_char);
     CHECK(sh_u11.reply_delay_ms == 0);
 }
 

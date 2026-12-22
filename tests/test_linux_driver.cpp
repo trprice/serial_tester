@@ -7,6 +7,9 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -62,6 +65,7 @@ Configuration PtyConfig(const std::string& path) {
     Configuration config;
     config.port = path;
     config.low_latency = false;  // a pty has no serial_struct
+    config.event_char = true;    // a pty has no event_char file: Open must still work
     return config;
 }
 
@@ -103,10 +107,71 @@ void TestReceivesFrame() {
     CHECK(driver.Failure().empty());
 }
 
+std::string ReadFile(const std::filesystem::path& path) {
+    std::ifstream file(path);
+    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+void WriteFile(const std::filesystem::path& path) {
+    std::ofstream file(path);
+    CHECK(file.good());
+}
+
+// A stand-in for /dev and /sys in a temporary folder: ttyUSB7 is an FTDI port
+// reached through a by-id style link, ttyS4 is a port without event_char.
+void TestFtdiEventChar() {
+    namespace fs = std::filesystem;
+    std::string folder = (fs::temp_directory_path() / "serial_tester_XXXXXX").string();
+    CHECK(mkdtemp(folder.data()) != nullptr);
+    const fs::path root = folder;
+    fs::create_directories(root / "dev");
+    WriteFile(root / "dev" / "ttyUSB7");
+    WriteFile(root / "dev" / "ttyS4");
+    fs::create_symlink(root / "dev" / "ttyUSB7", root / "by-id");
+    const fs::path attribute = root / "sys/class/tty/ttyUSB7/device/event_char";
+    fs::create_directories(attribute.parent_path());
+    WriteFile(attribute);
+    const std::string sysfs = (root / "sys").string();
+
+    using Outcome = LinuxSerialDriver::EventCharOutcome;
+    Outcome outcome = LinuxSerialDriver::SetFtdiEventChar((root / "by-id").string(), true, sysfs);
+    CHECK(outcome.result == Outcome::Result::Set);
+    CHECK(outcome.path == attribute.string());
+    CHECK(ReadFile(attribute) == "259\n");  // 0x100 enable | 0x03 ETX
+
+    outcome = LinuxSerialDriver::SetFtdiEventChar((root / "by-id").string(), false, sysfs);
+    CHECK(outcome.result == Outcome::Result::Set);
+    CHECK(ReadFile(attribute) == "3\n");
+
+    outcome = LinuxSerialDriver::SetFtdiEventChar((root / "dev/ttyS4").string(), true, sysfs);
+    CHECK(outcome.result == Outcome::Result::NotFtdi);
+
+    outcome = LinuxSerialDriver::SetFtdiEventChar((root / "dev/none").string(), true, sysfs);
+    CHECK(outcome.result == Outcome::Result::Failed);
+    CHECK(outcome.error == ENOENT);
+
+    // Any other error, here a file where sysfs has a folder.
+    WriteFile(root / "dev" / "ttyUSB8");
+    WriteFile(root / "sys/class/tty/ttyUSB8");
+    outcome = LinuxSerialDriver::SetFtdiEventChar((root / "dev/ttyUSB8").string(), true, sysfs);
+    CHECK(outcome.result == Outcome::Result::Failed);
+    CHECK(outcome.error == ENOTDIR);
+
+    // root can write a read-only file, so this case only holds for other users.
+    if (geteuid() != 0) {
+        fs::permissions(attribute, fs::perms::owner_read);
+        outcome = LinuxSerialDriver::SetFtdiEventChar((root / "by-id").string(), true, sysfs);
+        CHECK(outcome.result == Outcome::Result::NoPermission);
+        CHECK(outcome.path == attribute.string());
+    }
+    fs::remove_all(root);
+}
+
 }  // namespace
 
 int main() {
     TestDrainUnconfirmedWithoutLineStatus();
     TestReceivesFrame();
+    TestFtdiEventChar();
     return 0;
 }

@@ -45,6 +45,9 @@ class SerialDriver : public Configurable {
 public:
     static constexpr std::size_t kFrameOverhead = 15;  // STX + type + 8 hex + 4 hex + ETX
     static constexpr std::size_t kMaxQueuedMessages = 1024;
+    // ETX ends every frame and appears nowhere else in one, so the drivers
+    // use it as the FTDI event character when 'event_char' is on.
+    static constexpr char kEndOfFrame = '\x03';
     static constexpr std::size_t FramedSize(std::size_t payload_size) {
         return payload_size + kFrameOverhead;
     }

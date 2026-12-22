@@ -37,6 +37,11 @@ std::string ComNumber(std::string id) {
 
 [[noreturn]] void Fail(const std::string& what) { FailWithCode(what, GetLastError()); }
 
+// The FTDI driver sets the chip's event character from DCB.EvtChar. EV_RXFLAG
+// is in the event mask between writes while 'event_char' is on, in case the
+// driver enables the character only for a mask that asks for it.
+DWORD IdleMask(const Configuration& config) { return config.event_char ? EV_RXFLAG : 0; }
+
 }  // namespace
 
 WindowsSerialDriver::~WindowsSerialDriver() { Close(); }
@@ -82,7 +87,11 @@ void WindowsSerialDriver::Open() {
     dcb.fNull = FALSE;
     dcb.fErrorChar = FALSE;
     dcb.fAbortOnError = FALSE;
+    // An FTDI chip then passes received data on at the end of each frame
+    // instead of waiting for its latency timer.
+    dcb.EvtChar = config_.event_char ? kEndOfFrame : '\0';
     if (!SetCommState(port, &dcb)) Fail("SetCommState");
+    if (!SetCommMask(port, IdleMask(config_))) Fail("SetCommMask");
 
     // ReadFile returns as soon as any bytes are available, or after 100 ms.
     COMMTIMEOUTS timeouts{};
@@ -127,6 +136,9 @@ WriteTiming WindowsSerialDriver::WriteRaw(const std::string& bytes) {
     DWORD events = 0;
     DWORD unused = 0;
     bool armed = false;
+    // EV_TXEMPTY alone: an ETX arriving, such as our own echo on a two-wire
+    // bus, must not end the wait. The idle mask goes back on after it.
+    const DWORD idle_mask = IdleMask(config_);
     if (SetCommMask(port_, EV_TXEMPTY) && ResetEvent(comm_event_)) {
         // If WaitCommEvent finishes synchronously before WriteFile, it reflects
         // the prior empty state rather than this write, so leave armed = false.
@@ -138,7 +150,7 @@ WriteTiming WindowsSerialDriver::WriteRaw(const std::string& bytes) {
     const auto disarm = [&] {
         if (!armed) return;
         CancelIoEx(port_, &wait);
-        SetCommMask(port_, 0);
+        SetCommMask(port_, idle_mask);
         GetOverlappedResult(port_, &wait, &unused, TRUE);
         armed = false;
     };
@@ -205,6 +217,11 @@ WriteTiming WindowsSerialDriver::WriteRaw(const std::string& bytes) {
     if (!timing.drain_confirmed) {
         disarm();
         if (log_) log_->Debug("driver did not report EV_TXEMPTY");
+    }
+    // Back to the idle mask, after the timing: replies come well after the drain.
+    if (idle_mask != 0 && !SetCommMask(port_, idle_mask) && log_) {
+        log_->Warn("SetCommMask failed (Windows error " + std::to_string(GetLastError()) +
+                   "); the event character may be off");
     }
     return timing;
 }

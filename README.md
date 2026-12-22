@@ -83,11 +83,70 @@ the wire time can appear inside the write API rather than in the drain wait.
   times. Windows: Device Manager > Ports > the adapter's port > Port Settings > Advanced >
   Latency Timer (msec) = 1 (needs administrator rights; Windows keeps it for that adapter).
   Linux: `low_latency = true` (the default).
+- Even at 1 ms, the timer can hold the end of each message for up to 1 ms on each end.
+  `event_char = true` (the default) has FTDI adapters pass each frame on as soon as it
+  ends; see [The FTDI event character](#the-ftdi-event-character). Set `event_char = false`
+  on both ends to compare.
 - The round trip includes both messages, both USB stacks and the responder's turnaround.
 - If replies are lost or corrupt on a two-wire bus, try `reply_delay_ms = 1` or more.
 - With `rts_toggle = false`, Windows holds RTS asserted, while Linux leaves it as the port
   opened it (normally asserted). An adapter that uses RTS as transmit enable needs
   `rts_toggle = true` on both.
+
+## The FTDI event character
+
+FTDI chips hold received bytes until their buffer fills, the latency timer runs out, or the
+*event character* arrives; [AN232B-04] names the FT232R, FT245R, FT2232C, FT232BM and
+FT245BM. When the event character arrives the chip sends its buffer to the computer at once.
+It is not a fixed byte: the chip keeps a programmable 8-bit value and a separate enable bit,
+and acts on it only while it is enabled. The chip does not remove it from the data, and it
+has no effect as the first byte in the buffer. [AN232B-04] covers this in sections 3.1 and
+4.1, and [D2XX] in `FT_SetChars`.
+
+This program sets it to `ETX` (0x03), which ends every frame and appears nowhere else in
+one. A frame whose `ETX` lands first in the chip's buffer still waits for the timer.
+
+**Linux.** The `ftdi_sio` driver sends the setting to the chip only through the sysfs
+file `event_char`, at `/sys/class/tty/ttyUSB0/device/event_char` for `ttyUSB0`
+([ftdi_sio.c], `event_char_store`). That file:
+
+- is write-only and owned by root (`DEVICE_ATTR_WO`);
+- takes a number in decimal, or in hex with `0x`: bits 0–7 are the character and bit 8
+  the enable, so 259 (0x103) turns `ETX` on and 3 turns it off ([ftdi_sio.h],
+  `FTDI_SIO_SET_EVENT_CHAR`);
+- is missing on the oldest SIO chips.
+
+The driver has no ioctl for it: its `ftdi_ioctl` handles only `TIOCSERGETLSR`. The program
+writes the file each time it opens the port, after `ftdi_open` has sent the chip a reset
+(the source doesn't show whether that reset clears the character, so this is the safe
+order), and warns if it can't. To let a normal user write it, add a udev rule that
+hands the file to the port's group, which `ls -l /dev/ttyUSB0` shows (`uucp` on Arch,
+`dialout` on Debian, Ubuntu and Fedora), for example in
+`/etc/udev/rules.d/99-ftdi-event-char.rules`:
+
+    ACTION=="add", SUBSYSTEM=="usb-serial", DRIVER=="ftdi_sio", RUN+="/bin/sh -c 'chgrp uucp /sys%p/event_char && chmod g+w /sys%p/event_char'"
+
+then run `sudo udevadm control --reload` and plug the adapter in again.
+
+**Windows.** Win32 takes the event character from the `EvtChar` member of the port's
+`DCB`, applied with `SetCommState`, and reports its arrival as `EV_RXFLAG`
+([DCB], [communications events]). FTDI's D2XX library has the same pair
+(`FT_W32_SetCommState`, `FTDCB.EvtChar`). No FTDI document found says how the virtual COM
+port driver maps `EvtChar` to the chip, or whether it needs `EV_RXFLAG` in the event mask
+as well. So the program sets `EvtChar` to `ETX` and keeps `EV_RXFLAG` in the mask between
+writes. While it waits for a write to drain the mask holds only `EV_TXEMPTY`, so the
+character may not act on our own echo. Compare runs with `event_char` on and off to see
+whether it takes effect.
+
+[AN232B-04]: https://mikrocontroller.net/attachment/287526/AN232B-04_DataLatencyFlow.pdf
+[D2XX]: https://www.mikrocontroller.net/attachment/57942/D2XXPG21.pdf
+[ftdi_sio.c]: https://github.com/torvalds/linux/blob/fad0fd120e29041b3e6cdf41bb12e3184fb524a2/drivers/usb/serial/ftdi_sio.c#L1661-L1716
+[ftdi_sio.h]: https://github.com/torvalds/linux/blob/027bf37dbe82bb6ce8aa7845f5c7653a869695cd/drivers/usb/serial/ftdi_sio.h#L340-L368
+[DCB]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-dcb
+[communications events]: https://learn.microsoft.com/en-us/windows/win32/devio/communications-events
+
+The two FTDI links are copies hosted by mikrocontroller.net. FTDI publishes both
+documents on its own site: AN232B-04, and the D2XX Programmer's Guide (FT_000071).
 
 ## Wire format
 

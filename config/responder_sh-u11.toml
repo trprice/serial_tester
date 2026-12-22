@@ -11,6 +11,7 @@ parity = "none"          # none | even | odd
 stop_bits = 1
 rts_toggle = false       # the SH-U11 switches transmit and receive by itself
 low_latency = true       # lowers the FTDI latency timer from 16 ms to 1 ms
+event_char = true        # passes received data on at each ETX; see the README for permissions
 
 [test]
 main_instance = false

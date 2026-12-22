@@ -72,7 +72,8 @@ void LoadSerial(const toml::table& root, Configuration& config) {
     const toml::table* serial = Section(root, "serial");
     if (!serial) return;
     CheckKeys(*serial, "[serial]",
-              {"port", "baud", "data_bits", "parity", "stop_bits", "rts_toggle", "low_latency"});
+              {"port", "baud", "data_bits", "parity", "stop_bits", "rts_toggle", "low_latency",
+               "event_char"});
     const toml::node* port = serial->get("port");
     if (port && port->is_integer()) {  // a bare Windows COM number
         const std::int64_t number = *port->value<std::int64_t>();
@@ -89,6 +90,7 @@ void LoadSerial(const toml::table& root, Configuration& config) {
     Read(*serial, "parity", config.parity);
     Read(*serial, "rts_toggle", config.rts_toggle);
     Read(*serial, "low_latency", config.low_latency);
+    Read(*serial, "event_char", config.event_char);
 }
 
 void LoadTest(const toml::table& root, Configuration& config) {

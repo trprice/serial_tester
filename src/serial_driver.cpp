@@ -8,7 +8,7 @@
 namespace {
 
 constexpr char kStx = '\x02';
-constexpr char kEtx = '\x03';
+constexpr char kEtx = SerialDriver::kEndOfFrame;
 constexpr std::size_t kHeader = 9;   // type + sequence
 constexpr std::size_t kTrailer = 4;  // CRC
 constexpr std::size_t kMaxFrame = 65536;

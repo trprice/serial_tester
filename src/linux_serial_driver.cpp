@@ -11,7 +11,9 @@
 
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <stdexcept>
+#include <system_error>
 #include <thread>
 
 namespace {
@@ -130,6 +132,9 @@ void LinuxSerialDriver::Open() {
         if (!ok && log_) log_->Warn("low_latency is not supported by this port");
     }
 
+    // Only once the port is open: ftdi_sio sends the chip a reset on open.
+    ApplyEventChar();
+
     if (config_.rts_toggle) {
         serial_rs485 rs485{};
         rs485.flags = SER_RS485_ENABLED | SER_RS485_RTS_ON_SEND;
@@ -140,6 +145,66 @@ void LinuxSerialDriver::Open() {
 
     if (tcflush(fd_, TCIOFLUSH) != 0) Fail("tcflush");
     StartReceiving();
+}
+
+LinuxSerialDriver::EventCharOutcome LinuxSerialDriver::SetFtdiEventChar(const std::string& port,
+                                                                        bool enable,
+                                                                        const std::string& sysfs) {
+    EventCharOutcome outcome;
+    // A /dev/serial/by-id link resolves to the ttyUSBn name sysfs uses.
+    std::error_code error;
+    const std::filesystem::path device = std::filesystem::canonical(port, error);
+    if (error) {
+        outcome.error = error.value();
+        return outcome;
+    }
+    outcome.path = sysfs + "/class/tty/" + device.filename().string() + "/device/event_char";
+
+    // O_TRUNC as a shell redirect would: sysfs ignores it, an ordinary file needs it.
+    const int fd = open(outcome.path.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
+    if (fd < 0) {
+        outcome.error = errno;
+        if (errno == ENOENT) outcome.result = EventCharOutcome::Result::NotFtdi;
+        if (errno == EACCES || errno == EPERM)
+            outcome.result = EventCharOutcome::Result::NoPermission;
+        return outcome;
+    }
+    // The character is in the low 8 bits and bit 8 enables it.
+    const unsigned value = (enable ? 0x100U : 0U) | static_cast<unsigned char>(kEndOfFrame);
+    const std::string text = std::to_string(value) + "\n";
+    const ssize_t written = write(fd, text.data(), text.size());
+    const int write_error = errno;
+    const bool closed = close(fd) == 0;
+    if (written != static_cast<ssize_t>(text.size())) {
+        outcome.error = written < 0 ? write_error : EIO;
+    } else if (!closed) {
+        outcome.error = errno;
+    } else {
+        outcome.result = EventCharOutcome::Result::Set;
+    }
+    return outcome;
+}
+
+void LinuxSerialDriver::ApplyEventChar() {
+    const EventCharOutcome outcome = SetFtdiEventChar(config_.port, config_.event_char);
+    if (!log_) return;
+    switch (outcome.result) {
+        case EventCharOutcome::Result::Set:
+            log_->Info(config_.event_char ? "event_char: FTDI event character set to ETX"
+                                          : "event_char: FTDI event character off");
+            break;
+        case EventCharOutcome::Result::NotFtdi:
+            log_->Debug("event_char: not an FTDI port; nothing to set");
+            break;
+        case EventCharOutcome::Result::NoPermission:
+            log_->Warn("event_char: no permission to write " + outcome.path + "; see the README");
+            break;
+        case EventCharOutcome::Result::Failed:
+            log_->Warn("event_char: could not set " +
+                       (outcome.path.empty() ? config_.port : outcome.path) + ": " +
+                       std::strerror(outcome.error));
+            break;
+    }
 }
 
 void LinuxSerialDriver::InterruptServiceRoutine() {

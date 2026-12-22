@@ -19,6 +19,7 @@ public:
     int stop_bits = 1;
     bool rts_toggle = false;  // drive RTS as the RS-485 transmit enable
     bool low_latency = true;  // Linux only
+    bool event_char = true;   // FTDI: pass received data on at each ETX
 
     // [test]
     bool main_instance = false;

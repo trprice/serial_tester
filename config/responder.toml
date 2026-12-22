@@ -8,6 +8,7 @@ parity = "none"
 stop_bits = 1
 rts_toggle = false
 low_latency = true
+event_char = true
 
 [test]
 main_instance = false
