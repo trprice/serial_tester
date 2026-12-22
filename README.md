@@ -35,8 +35,18 @@ To find the adapter's port on Windows, list the ports before and after plugging 
 install: unplug the adapter and plug it back in, or use Update driver, or install the
 maker's driver.
 
-Stop the responder with Ctrl+C to see its summary. On Linux your user needs access to the
-port: `sudo usermod -aG dialout $USER`, then log in again. Record each run in `RESULTS.md`.
+Stop the responder with Ctrl+C to see its summary. Record each run in `RESULTS.md`.
+
+On Linux your user needs access to the port. `ls -l /dev/ttyUSB0` shows the group that owns
+it: `dialout` on Debian, Ubuntu and Fedora, `uucp` on Arch and its derivatives. Join that
+group, for example `sudo usermod -aG uucp $USER`, then log out of the desktop and back in
+(or restart): terminals opened before that keep the old groups. `id -nG` shows the groups
+the current shell has.
+
+`config/responder_sh-u11.toml` is a responder set up for a DSD Tech SH-U11 (FTDI FT232R)
+on Linux. It names the port by its `/dev/serial/by-id/` link, which stays the same when
+other adapters take `ttyUSB0`; change it to your adapter's link
+(`ls -l /dev/serial/by-id/`).
 
 ## What the numbers mean
 

@@ -1,0 +1,23 @@
+# Responder on Linux with a DSD Tech SH-U11 USB to RS-485 adapter (FTDI FT232R).
+
+[serial]
+# The by-id link stays with this adapter even if another one takes ttyUSB0.
+# Replace XXXXXXXX with your adapter's serial; list the links with:
+# ls -l /dev/serial/by-id/
+port = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_XXXXXXXX-if00-port0"
+baud = 115200            # both ends must match, as must the next three
+data_bits = 8
+parity = "none"          # none | even | odd
+stop_bits = 1
+rts_toggle = false       # the SH-U11 switches transmit and receive by itself
+low_latency = true       # lowers the FTDI latency timer from 16 ms to 1 ms
+
+[test]
+main_instance = false
+reply_delay_ms = 0       # raise if the main end misses the start of replies
+# response = "..."       # default: 256 bytes starting "RS485-PONG|"
+
+[logging]
+level = "info"           # debug | info | warn | error
+outputs = ["console"]    # any of "console", "file"
+file = "serial_tester.log"

@@ -101,11 +101,28 @@ void TestRejections() {
     CHECK(Rejects(message + std::string(60001, 'a') + "\"\n"));
 }
 
-// The sample files that ship with the program must load.
+// Both ends of a run must agree on these.
+bool SameLine(const Configuration& a, const Configuration& b) {
+    return a.baud == b.baud && a.data_bits == b.data_bits && a.parity == b.parity &&
+           a.stop_bits == b.stop_bits;
+}
+
+// The sample files that ship with the program must load, and each responder
+// must work with the main instance's line settings.
 void TestShippedFiles() {
     const std::string folder = CONFIG_DIR;
-    CHECK(Configuration::Load(folder + "/main.toml").main_instance);
-    CHECK(!Configuration::Load(folder + "/responder.toml").main_instance);
+    const Configuration main_end = Configuration::Load(folder + "/main.toml");
+    CHECK(main_end.main_instance);
+    const Configuration generic = Configuration::Load(folder + "/responder.toml");
+    const Configuration sh_u11 = Configuration::Load(folder + "/responder_sh-u11.toml");
+    for (const Configuration* responder : {&generic, &sh_u11}) {
+        CHECK(!responder->main_instance);
+        CHECK(SameLine(main_end, *responder));
+    }
+    CHECK(sh_u11.port.rfind("/dev/serial/by-id/", 0) == 0);
+    CHECK(!sh_u11.rts_toggle);
+    CHECK(sh_u11.low_latency);
+    CHECK(sh_u11.reply_delay_ms == 0);
 }
 
 }  // namespace
