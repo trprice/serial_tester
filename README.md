@@ -28,8 +28,15 @@ Set `port` in each file under `config/`, then start the responder first:
     serial_tester config/responder.toml      # one end
     serial_tester config/main.toml           # the other end
 
+To find the adapter's port on Windows, list the ports before and after plugging it in
+(PowerShell: `Get-PnpDevice -Class Ports -PresentOnly`); on Linux, check
+`ls /dev/ttyUSB* /dev/ttyACM*`. If no new port appears and Device Manager shows a
+"USB Serial Port" with a warning (Code 28, often under Other devices), the port driver did not
+install: unplug the adapter and plug it back in, or use Update driver, or install the
+maker's driver.
+
 Stop the responder with Ctrl+C to see its summary. On Linux your user needs access to the
-port: `sudo usermod -aG dialout $USER`, then log in again.
+port: `sudo usermod -aG dialout $USER`, then log in again. Record each run in `RESULTS.md`.
 
 ## What the numbers mean
 
@@ -63,7 +70,8 @@ the wire time can appear inside the write API rather than in the drain wait.
 ## Getting consistent results
 
 - FTDI adapters buffer received data for up to 16 ms by default, which inflates round-trip
-  times. Windows: Device Manager > port > Port Settings > Advanced > Latency Timer = 1.
+  times. Windows: Device Manager > Ports > the adapter's port > Port Settings > Advanced >
+  Latency Timer (msec) = 1 (needs administrator rights; Windows keeps it for that adapter).
   Linux: `low_latency = true` (the default).
 - The round trip includes both messages, both USB stacks and the responder's turnaround.
 - If replies are lost or corrupt on a two-wire bus, try `reply_delay_ms = 1` or more.
