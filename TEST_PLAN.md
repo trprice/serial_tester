@@ -77,9 +77,13 @@ E changes the rule that the main thread does all writing, so update `AGENTS.md` 
 
 - *Why:* an echo is timed on the same clock as the write, so it gives a measured upper limit on
   the time to the wire. The baud-rate time is the lower limit.
-- *Do:* stop the responder. Wire the four-wire adapter's Tx+/Tx- to its own Rx+/Rx-, keeping
-  the 120 Ω termination. Set `reply_timeout_ms = 200` and run the main instance. Do this for
-  each adapter and OS.
+- *Do:* stop both programs and disconnect the *other* adapter's two pairs from the junction,
+  not the one under test: a stopped program may leave its driver on. Then wire the adapter
+  under test's Tx+/Tx- to its own Rx+/Rx-, with one 120 Ω across the joined pair. With the
+  analyser modules fitted, joining the pairs at the junction puts both modules' resistors on it
+  (60 Ω, the normal load for two terminators); that is fine, or take one module off for the
+  test. Set `reply_timeout_ms = 200` and run a main instance on the machine whose adapter is
+  under test. Do this for each adapter and OS.
 - *Expect:* "no reply" for every message and exit code 2, because nothing answers. Read the
   "own echo" line.
 - *Predict:* with a 1 ms latency timer (on Windows, set it in Device Manager first), the echo
@@ -133,20 +137,84 @@ buying. The [buying guide] compares other analysers but gives no prices.
 **Connecting it to RS-485**
 
 A cheap logic analyser can't read the differential pair directly ([Saleae differential]).
-Convert each pair to a logic signal first ([sigrok Modbus], [RS-485 forum thread]):
+Convert each pair to a logic signal first, with one MAX3485 receiver module per pair
+([sigrok Modbus], [RS-485 forum thread]).
 
-1. **One MAX485 or MAX3485 module per pair, listening only.**
-   - Connect A and B in parallel with the bus.
-   - Tie DE and RE low, so the module never transmits.
-   - Remove any termination resistor on the module, often marked R7. A third 120 Ω terminator
-     would load the pair.
-   - Use the 3.3 V MAX3485 if the analyser's inputs are 3.3 V; a MAX485 powered from 5 V outputs
-     5 V.
-2. **Join all the grounds:** analyser, modules and both adapters. The adapters' grounds are
-   joined by the cable's ground wire (the wiring in `RESULTS.md`). Never clip the analyser's
-   ground lead to A or B.
-3. **In PulseView** ([PulseView tutorial]), add a UART decoder on each channel at the run's baud
+The bench today: each pair has a single 120 Ω resistor across + and - at a lever-connector
+junction, with the main adapter's wires on one side and the responder's on the other.
+
+```
+ MAIN (COM8)                 junction                RESPONDER (/dev/ttyUSB0)
+
+   TX+ o───────────────────────┬───────────────────────o RX+
+                            [120 Ω]
+   TX- o───────────────────────┴───────────────────────o RX-
+
+   RX+ o───────────────────────┬───────────────────────o TX+
+                            [120 Ω]
+   RX- o───────────────────────┴───────────────────────o TX-
+
+   GND o───────────────────────────────────────────────o GND
+```
+
+With the modules, each resistor comes out and a module takes its place on the same two
+points. The module's own 120 Ω resistor becomes that pair's only terminator, so the line is
+terminated exactly as before. A single terminator in the middle is fine for a cable of a metre
+or two, which is electrically short even at 3M. On a longer cable, check the edges with the
+analyser, and record the cable length either way.
+
+```
+ MAIN (COM8)                 junction                RESPONDER (/dev/ttyUSB0)
+
+   TX+ o───────────────────────┬───────────────────────o RX+
+                          A ┌──┴──────────┐ RXD ──> analyser CH0 (requests)
+                            │  module 1   │ EN ──> GND, TXD unconnected
+                            │  (120 Ω)    │ VCC <── 3.3 V
+                          B └──┬──────────┘ both GNDs ──> common ground
+   TX- o───────────────────────┴───────────────────────o RX-
+
+   RX+ o───────────────────────┬───────────────────────o TX+
+                          A ┌──┴──────────┐ RXD ──> analyser CH1 (replies)
+                            │  module 2   │ EN ──> GND, TXD unconnected
+                            │  (120 Ω)    │ VCC <── 3.3 V
+                          B └──┬──────────┘ both GNDs ──> common ground
+   RX- o───────────────────────┴───────────────────────o TX-
+
+   GND o───────────────────────────────────────────────o GND ── common ground,
+                                                               analyser GND
+```
+
+1. **Check each module unpowered** before fitting it. These boards have pins marked RXD,
+   TXD, EN, VCC and GND, often with no datasheet.
+   - About 110 to 120 Ω between A and B; bias resistors can pull it a little below 120. Much
+     lower (60 Ω, say) means a second resistor or a fault: don't fit it until you know why. If
+     there is no resistor, keep the bench's 120 Ω in place for that pair.
+   - RXD reaches the chip's pin 1 (RO) and TXD its pin 4 (DI). Boards name these from
+     different sides; if they are the other way round, take the signal from the pin that
+     reaches pin 1 and leave the other one unconnected.
+   - EN connects to both DE (pin 3) and /RE (pin 2). If it reaches only DE, find what /RE
+     connects to: at GND already, nothing is needed; anywhere else, use another module rather
+     than grounding it.
+   - Whether the GND beside A and B and the GND beside the logic pins are joined. If they are
+     not, the board is isolated and both need connecting.
+2. **Wire each module to listen only.**
+   - A to the + wire and B to the - wire, at the junction, with short leads.
+   - EN to GND: the driver is off and the receiver on, so the module never transmits.
+   - Leave TXD unconnected; it feeds the driver, which is off.
+   - VCC to 3.3 V, so RXD gives a 3.3 V signal. Cheap analysers usually have no supply pin, so
+     use a 3.3 V regulator, a bench supply or another board's 3V3 pin, with its ground on the
+     common ground, and keep the modules powered for the whole run. RXD to the analyser.
+3. **Join all the grounds:** both adapters (already joined by the cable's ground wire), the
+   modules' ground beside A and B, their logic ground, and the analyser. Never clip the
+   analyser's ground lead to A or B.
+4. **In PulseView** ([PulseView tutorial]), add a UART decoder on each channel at the run's baud
    rate and framing (115200 8N1 so far).
+5. **Check polarity and idle.** Makers disagree on which of A and B is +. If a channel idles
+   low or decodes as garbage, swap that module's A and B. A request should decode as STX, `Q`,
+   then hex digits. Then confirm both RXD lines sit high and quiet between frames, and that a
+   normal run still reports no corrupt frames: the modules must not disturb the link. Noise
+   between frames, or a line that idles low whichever way round A and B go, means the pair is
+   undriven when idle and needs bias resistors.
 
 **3. Failure cases**
 
