@@ -82,6 +82,14 @@ if(BUILD_TESTING)
     target_compile_definitions(test_configuration PRIVATE
         CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
 
+    # tools/uart_timing.py against generated captures; skipped without Python 3.
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME uart_timing
+            COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uart_timing.py)
+        set_tests_properties(uart_timing PROPERTIES TIMEOUT 120)
+    endif()
+
     # The Linux driver against a pseudo-terminal: no real port needed.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_executable(test_linux_driver

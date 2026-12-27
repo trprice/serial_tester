@@ -5,7 +5,9 @@ Rules for anyone changing this repository, people and AI agents alike.
 ## The project
 
 - Times serial messages over USB to RS-485/422 adapters on Windows and Linux.
-  C++17, CMake, plain CTest executables in `tests/`.
+  C++17, CMake, plain CTest executables in `tests/`. `tools/uart_timing.py` (Python 3,
+  standard library only) analyses logic-analyser captures; `tests/test_uart_timing.py`
+  tests it and CTest runs it when Python 3 is found.
 - `README.md` describes the timings and the wire format; read it before
   changing either.
 

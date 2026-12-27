@@ -63,7 +63,8 @@ other adapters take `ttyUSB0`; change it to your adapter's link
 `write call time + bytes * bits per byte / baud`. It is an estimate. With USB adapters the
 driver often reports "drained" once data has reached the adapter, not once the last bit has
 left it, and the program warns when a report is impossibly early. For a true figure, use an
-oscilloscope or logic analyser on the A/B pair.
+oscilloscope or logic analyser on the A/B pair; `tools/uart_timing.py` times the frames
+in a logic-analyser export (see [Timing frames on the wire](#timing-frames-on-the-wire)).
 
 The echo line appears only if the adapter receives its own transmissions. It includes the
 USB receive delay, so it is an upper bound on the time to the wire.
@@ -147,6 +148,51 @@ whether it takes effect.
 
 The two FTDI links are copies hosted by mikrocontroller.net. FTDI publishes both
 documents on its own site: AN232B-04, and the D2XX Programmer's Guide (FT_000071).
+
+## Timing frames on the wire
+
+`tools/uart_timing.py` reads a logic analyser's capture of the A/B pairs and times each
+frame from its edges, independently of either PC. It needs Python 3 and nothing else, and
+decodes 8N1 only (`parity = "none"`, `stop_bits = 1`).
+
+Capture each direction through an RS-485 receiver (requests on one channel, replies on
+another) and export the capture as CSV with one row per change: a header row, time in
+seconds in the first column and one 0/1 column per channel, as KingstVIS's data export
+writes it. Then:
+
+```sh
+python -I tools/uart_timing.py capture.csv --log serial_tester.log
+```
+
+`--request` and `--reply` name the two columns (default `Channel 0` and `Channel 8`), and
+`--baud` is the rate it samples at (default 115,385, what an FT232R makes of 115200).
+The log is optional: the main instance's output, either saved from the console or written
+by adding `"file"` to `[logging] outputs` (the file is relative to where serial_tester
+runs). The file is appended to on every run, so if it holds several runs pick one with
+`--run` (1 is the first, -1 the last). If the capture itself holds more than one run, its
+sequence numbers repeat or go back and no overhead is worked out. A negative overhead means the log
+is from a different run.
+
+For each frame it checks the length, type, sequence and CRC, and reports:
+
+| Result | Meaning |
+|---|---|
+| span | first falling edge to the end of ETX's stop bit |
+| bit | bit rate fitted from the falling edges inside each byte; threshold skew cancels |
+| pitch | byte start-to-start time / 10; slower than `bit` if there is idle between bytes |
+| max gap | the longest idle between two bytes |
+| two-line | the best single change of pitch within the frame, with the rms fit before and after |
+
+It then pairs each request with its reply by sequence number and reports the responder's
+turnaround (end of the request to the start of the reply) and the wire span (start of the
+request to the end of the reply). With `--log` it subtracts the wire span from the logged
+round trip, which leaves what this end's software, driver and USB add.
+
+Frames with a bad CRC, a framing error or a glitch are reported and left out of the
+timing. Pulses shorter than a quarter of a bit count as glitches (`--glitch`). The export
+ends at the last edge, so a byte the capture cuts off is reported and dropped. A small
+two-line change is noise: compare it with the same figures for a channel whose rate is
+known to be steady.
 
 ## Wire format
 
